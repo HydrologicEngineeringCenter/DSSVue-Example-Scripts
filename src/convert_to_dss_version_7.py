@@ -1,39 +1,41 @@
-from hec.heclib.dss import HecDss
-from hec.heclib.dss import HecDSSUtilities
-from hec.heclib.util import Heclib
 import os
+from hec.heclib.dss import HecDss
+from hec.heclib.util import Heclib
+from hec.dssgui import Dss6Converter
 
-
-def delete_file(filename):
-  if os.path.exists(filename):
-    try:
-        os.remove(filename)
-    except OSError as e:
-        print "Error: deleting  file "+filename
 
 def convert_to_dss_version_7(filename):
-  """ 
-  converts filename to a version 7 DSS file if necessary.
+  """
+  Converts filename to a version 7 DSS file if necessary.
+
+  Must run inside DSSVue. Dss6Converter.convert() spawns a separate JVM
+  using the legacy heclib (hec-monolith 6.4.1) in <DSSVue>/legacy, which
+  can does the conversion. 
   """
   if Heclib.zgetFileVersion(filename) == 7:
-    print("already  a version 7 file")
-    return
+    print("already a version 7 file: " + filename)
+    return True
+
   base_name, extension = os.path.splitext(filename)
-  tmp_filename = base_name + "_backup"+  extension
-  delete_file(tmp_filename)
-  os.rename(filename, tmp_filename)
-  h = HecDSSUtilities()
-  h.setDSSFileName(tmp_filename)
-  h.convertVersion(filename)
-  h.close()
+  backup_name = base_name + "_backup" + extension
+  if os.path.exists(backup_name):
+    os.remove(backup_name)
+  os.rename(filename, backup_name)
+
+  if Dss6Converter.convert(backup_name, filename):
+    print("converted, v6 backup kept at: " + backup_name)
+    return True
+
+  if os.path.exists(filename):
+    os.remove(filename)  # remove partial output
+  os.rename(backup_name, filename)
+  print("conversion failed, original restored")
+  return False
 
 
-filename= r"c:\tmp\forecast.dss"
-delete_file(filename)
-dss6 = HecDss.open(filename,6)  # force a dss 6 file for testing only works with older software.
-dss6.close()
-
+filename = r"c:\tmp\sample.dss"
 convert_to_dss_version_7(filename)
-convert_to_dss_version_7(filename)  # try again, but already version 7 
 
-print("done")
+dss = HecDss.open(filename)
+print(str(dss.getCondensedCatalog().size()) + " records in " + filename)
+dss.close()
